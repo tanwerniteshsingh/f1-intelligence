@@ -1,6 +1,6 @@
 
 from sqlalchemy import text
-from database.connection import engine
+from database.connection import get_engine
 
 
 
@@ -31,7 +31,7 @@ def get_overview_stats(season=None):
         """)
         params = {"season": season}
 
-    with engine.connect() as connection:
+    with get_engine().connect() as connection:
         result = connection.execute(
             query, params
         ).mappings().one()
@@ -47,7 +47,7 @@ def get_driver_standings(season):
         ORDER BY total_points DESC
     """)
 
-    with engine.connect() as connection:
+    with get_engine().connect() as connection:
         result = connection.execute(
             query,
             {"season": season}
@@ -64,7 +64,7 @@ def get_constructor_standings(season):
         ORDER BY total_points DESC
     """)
 
-    with engine.connect() as connection:
+    with get_engine().connect() as connection:
         result = connection.execute(
             query,
             {"season": season}
@@ -81,7 +81,7 @@ def get_race_winners(season):
         ORDER BY round_number
     """)
 
-    with engine.connect() as connection:
+    with get_engine().connect() as connection:
         result = connection.execute(
             query,
             {"season": season}
@@ -99,7 +99,7 @@ def get_race_pit_stops(season, round_number):
         ORDER BY lap, stop_number
     """)
 
-    with engine.connect() as connection:
+    with get_engine().connect() as connection:
         result = connection.execute(
             query,
             {
@@ -119,7 +119,7 @@ def get_driver_pit_stop_stats(season):
         ORDER BY median_stop_seconds ASC, avg_stop_seconds ASC
     """)
 
-    with engine.connect() as connection:
+    with get_engine().connect() as connection:
         result = connection.execute(
             query,
             {"season": season}
@@ -136,7 +136,7 @@ def get_constructor_pit_stop_stats(season):
         ORDER BY median_stop_seconds ASC, avg_stop_seconds ASC
     """)
 
-    with engine.connect() as connection:
+    with get_engine().connect() as connection:
         result = connection.execute(
             query,
             {"season": season}
@@ -154,7 +154,7 @@ def get_session_laps(season, round_number):
         ORDER BY lap_number, position NULLS LAST, driver_name
     """)
 
-    with engine.connect() as connection:
+    with get_engine().connect() as connection:
         result = connection.execute(
             query,
             {
@@ -174,7 +174,7 @@ def get_driver_telemetry_stats(season):
         ORDER BY fastest_lap_seconds ASC NULLS LAST
     """)
 
-    with engine.connect() as connection:
+    with get_engine().connect() as connection:
         result = connection.execute(
             query,
             {"season": season}
@@ -191,7 +191,7 @@ def get_constructor_telemetry_stats(season):
         ORDER BY fastest_lap_seconds ASC NULLS LAST
     """)
 
-    with engine.connect() as connection:
+    with get_engine().connect() as connection:
         result = connection.execute(
             query,
             {"season": season}
@@ -230,7 +230,7 @@ def get_dashboard_summary(season=None):
         {season_filter}
     """)
 
-    with engine.connect() as connection:
+    with get_engine().connect() as connection:
         telemetry = dict(
             connection.execute(telemetry_query, params).mappings().one()
         )
@@ -264,7 +264,7 @@ def get_fastest_lap(season=None):
         LIMIT 1
     """)
 
-    with engine.connect() as connection:
+    with get_engine().connect() as connection:
         row = connection.execute(query, params).mappings().first()
 
     return dict(row) if row else None
@@ -297,7 +297,7 @@ def get_pace_by_round(season):
         ORDER BY r.round_number
     """)
 
-    with engine.connect() as connection:
+    with get_engine().connect() as connection:
         result = connection.execute(
             query,
             {"season": season}
@@ -330,7 +330,7 @@ def get_pace_by_season():
         ORDER BY r.season
     """)
 
-    with engine.connect() as connection:
+    with get_engine().connect() as connection:
         result = connection.execute(query).mappings().all()
 
     return [dict(row) for row in result]
@@ -353,7 +353,7 @@ def get_compound_usage(season=None):
         ORDER BY r.season, lap_count DESC
     """)
 
-    with engine.connect() as connection:
+    with get_engine().connect() as connection:
         result = connection.execute(query, params).mappings().all()
 
     return [dict(row) for row in result]
@@ -388,7 +388,7 @@ def get_sector_balance(season=None, limit=10):
         LIMIT :limit
     """)
 
-    with engine.connect() as connection:
+    with get_engine().connect() as connection:
         result = connection.execute(query, params).mappings().all()
 
     return [dict(row) for row in result]
@@ -411,7 +411,7 @@ def get_driver_telemetry_overall():
         ORDER BY avg_lap_time_seconds ASC NULLS LAST
     """)
 
-    with engine.connect() as connection:
+    with get_engine().connect() as connection:
         result = connection.execute(query).mappings().all()
 
     return [dict(row) for row in result]
@@ -438,7 +438,7 @@ def get_race_pace_matrix(season):
         ORDER BY r.round_number
     """)
 
-    with engine.connect() as connection:
+    with get_engine().connect() as connection:
         result = connection.execute(
             query,
             {"season": season}
@@ -482,7 +482,7 @@ def get_constructor_pit_stop_overall(season=None):
         ORDER BY median_stationary_seconds ASC
     """)
 
-    with engine.connect() as connection:
+    with get_engine().connect() as connection:
         result = connection.execute(query, params).mappings().all()
 
     return [dict(row) for row in result]
@@ -503,7 +503,7 @@ def get_points_progression(season):
         ORDER BY r.round_number, res.driver_id
     """)
 
-    with engine.connect() as connection:
+    with get_engine().connect() as connection:
         result = connection.execute(
             query,
             {"season": season}
@@ -540,7 +540,7 @@ def get_season_champions():
         ORDER BY season
     """)
 
-    with engine.connect() as connection:
+    with get_engine().connect() as connection:
         result = connection.execute(query).mappings().all()
 
     return [dict(row) for row in result]
@@ -577,7 +577,7 @@ def get_fastest_pit_stops(season=None, limit=10):
         LIMIT :limit
     """)
 
-    with engine.connect() as connection:
+    with get_engine().connect() as connection:
         result = connection.execute(query, params).mappings().all()
 
     return [dict(row) for row in result]

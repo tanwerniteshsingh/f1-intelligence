@@ -4,7 +4,7 @@
 
 ## 1. Project overview
 
-F1 Intelligence is a Formula 1 data and analytics application. It combines historical race data, pit-stop information, race-session lap data and selected high-frequency car telemetry. A Streamlit interface presents the data through dashboard, driver, constructor and race-archive views. A local Ollama-powered assistant converts natural-language questions into SQL, validates the generated query, executes it against PostgreSQL and explains the returned records.
+F1 Intelligence is a Formula 1 data and analytics application. It combines historical race data, pit-stop information, race-session lap data and selected high-frequency car telemetry. A Streamlit interface presents the data through dashboard, driver, constructor and race-archive views. An OpenCode-powered assistant (with the local Ollama client retained as an optional commented-out alternative) converts natural-language questions into SQL, validates the generated query, executes it against PostgreSQL and explains the returned records.
 
 ## 2. Technology stack
 
@@ -16,7 +16,7 @@ F1 Intelligence is a Formula 1 data and analytics application. It combines histo
 - **OpenF1 API** — race sessions, drivers, stints, pit-stop enrichment, laps, positions and car data.
 - **FastF1 cache / Parquet** — the project uses Parquet files for high-frequency car-data traces and FastF1 is present in the dependencies/cache.
 - **Streamlit + Plotly** — interactive web application and charts.
-- **Ollama + Qwen model** — local SQL generation and answer explanation.
+- **OpenCode Console API** — SQL generation and answer explanation (Ollama + Qwen remains available as an optional commented-out client).
 - **SQLGlot** — parsing and basic validation of generated SQL.
 
 ## 3. Repository structure
@@ -27,7 +27,7 @@ f1-intelligence/
 │   ├── queries/                 # Standalone analytical SQL queries
 │   └── views/                   # SQL view definitions used by the app
 ├── app/
-│   ├── chatbot/                 # Ollama client, SQL generator, validator, orchestration
+│   ├── chatbot/                 # OpenCode/Ollama clients, SQL generator, validator, orchestration
 │   ├── pages/                   # Dashboard, driver, constructor, race archive, chatbot pages
 │   ├── data_access.py           # Database read/query functions for the UI
 │   ├── streamlit_app.py         # Streamlit entry point and navigation
@@ -145,12 +145,12 @@ The application uses a dark motorsport-inspired theme with shared styling helper
 The chatbot flow in `app/chatbot/chatbot.py` is:
 
 1. Receive the user's natural-language question.
-2. Generate SQL using the local Ollama client and prompt/schema guidance in `sql_generator.py`.
+2. Generate SQL using the OpenCode Console API (OpenAI-compatible Chat Completions) and prompt/schema guidance in `sql_generator.py`.
 3. Parse and validate SQL using SQLGlot and the allowlists in `sql_validator.py`.
 4. Execute the query using SQLAlchemy in a read-only transaction with a 10-second statement timeout.
-5. Send the returned rows to Ollama for a concise natural-language explanation.
+5. Send the returned rows to OpenCode for a concise natural-language explanation.
 
-`ollama_client.py` calls the local Ollama HTTP API. The database connection is configured through `DATABASE_URL` loaded from `.env`.
+`opencode_client.py` calls the OpenCode Go Chat Completions endpoint at `https://opencode.ai/inference/go/openai/v1/chat/completions` with the `OPENCODE_API_KEY` loaded from `.env` (see the [OpenCode Go docs](https://opencode.ai/docs/console/go/) and [Inference API docs](https://opencode.ai/docs/console/api/inference/)). Go requests include a `User-Agent` and a stable `x-opencode-session` header as required. The local Ollama client remains in `ollama_client.py`; its imports are commented out in `chatbot.py` and `sql_generator.py` if you want to switch back. The database connection is configured through `DATABASE_URL` loaded from `.env`.
 
 The chatbot's system prompt includes important data caveats: sprint points are not included; pit-stop and telemetry coverage varies by season; and derived values should not be presented as official F1 records without independent verification.
 
@@ -159,9 +159,9 @@ The chatbot's system prompt includes important data caveats: sprint points are n
 ### Prerequisites
 
 - Python version compatible with the pinned dependencies (the development environment used Python 3.13).
-- PostgreSQL database with `database/schema.sql` applied.
-- Ollama installed and running for the AI Race Engineer.
-- The Qwen model configured in `app/chatbot/ollama_client.py` pulled locally.
+- PostgreSQL database with `database/schema.sql` and the views in `analytics/views/` applied (`python -m database.init_db`).
+- An OpenCode Console API key with access to the configured model (`OPENCODE_API_KEY`) for the AI Race Engineer.
+- (Alternatively, Ollama installed and running with the Qwen model from `app/chatbot/ollama_client.py` pulled locally, if you switch the imports back.)
 
 ### Environment
 
@@ -169,9 +169,10 @@ Create a `.env` file in the project root. Use a URL for a dedicated application/
 
 ```env
 DATABASE_URL=postgresql+psycopg://USER:PASSWORD@localhost:5432/f1_intelligence
+OPENCODE_API_KEY=your_opencode_api_key_here
 ```
 
-Keep `.env` out of version control. The supplied `.gitignore` excludes `.env` only; it should also exclude virtual environments, caches, local data and generated files as appropriate.
+Keep `.env` out of version control. `.gitignore` excludes `.env`, Streamlit secrets, virtual environments, caches, local data and generated files.
 
 ### Install and run
 
@@ -180,14 +181,50 @@ python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 
-# Initialise the database schema before running the pipeline.
+# Initialise the database schema and analytics views.
 # Configure DATABASE_URL in .env first.
+python -m database.init_db
 
+# Optional: load data.
 python -m data_pipeline.main
+
+# Run the web app.
 streamlit run app/streamlit_app.py
+
+# Run the test suite.
+pytest -q
 ```
 
 The full ETL entry point processes all seasons returned by the API. For targeted backfills, use the callable `run_pipeline(years)` deliberately; see the data-refresh warning in the improvement section before using a subset of seasons.
+
+## 9.1 Deployment
+
+For the full step-by-step AWS deployment guide (CI/CD included), see [AWS_DEPLOYMENT.md](AWS_DEPLOYMENT.md).
+
+### Docker Compose (app + PostgreSQL)
+
+Create `.env` with `OPENCODE_API_KEY` (and optionally `OPENCODE_MODEL`, `POSTGRES_PASSWORD`, `PORT`), then run:
+
+```bash
+docker compose up --build -d
+```
+
+The app is served on `http://localhost:8501`. On startup the container waits for PostgreSQL, applies `database/schema.sql` and all analytics views (when `INIT_DB=true`, which Compose sets), and starts Streamlit on `0.0.0.0:$PORT`. No database data is bundled in the image; run the ETL pipeline against the database to populate it.
+
+### Docker (external/managed PostgreSQL)
+
+```bash
+docker build -t f1-intelligence .
+docker run -p 8501:8501 \
+  -e DATABASE_URL="postgresql+psycopg://USER:PASSWORD@HOST:5432/f1_intelligence?sslmode=require" \
+  -e OPENCODE_API_KEY="your_opencode_api_key" \
+  -e INIT_DB=true \
+  f1-intelligence
+```
+
+`INIT_DB=true` is safe to repeat because the schema uses `IF NOT EXISTS` and the views use `CREATE OR REPLACE`. Omit it when managing migrations separately. The app reads configuration from environment variables first, then from Streamlit secrets, so it also works on platforms that inject `PORT` and environment variables (Render, Railway, Fly.io, ECS, etc.) or Streamlit Community Cloud secrets. Use a managed PostgreSQL database; the container is stateless and writes only runtime telemetry caches to `/app/data` (mount a volume if you want to keep them).
+
+For the AI Race Engineer, ensure the OpenCode key has access to the configured model (`OPENCODE_MODEL`, default `deepseek-v4.1-flash`) through the endpoint in `OPENCODE_BASE_URL` (default `https://opencode.ai/inference/go`).
 
 ## 10. Known data limitations
 
@@ -197,7 +234,7 @@ The full ETL entry point processes all seasons returned by the API. For targeted
 - Pit-stop data starts in 2011 in the main ETL. OpenF1 enrichment fields have narrower coverage and can be NULL.
 - Historical F1 scoring systems changed over time. A sum of stored race-result points is not automatically equivalent to an official historical championship total where sprint points, dropped scores or other sporting rules matter.
 - OpenF1 session matching uses dates and a one-day fallback; matches should be audited, especially for events whose dates/time zones differ.
-- The project archive does not include the live PostgreSQL database, `.env`, complete raw API cache, or Python test modules. Runtime/database integration could not be verified from this archive alone.
+- The repository does not include the live PostgreSQL database, `.env`, or complete raw API cache. Automated tests cover SQL validation, the OpenCode client, the chatbot flow, database URL handling and SQL extraction.
 
 ## 11. Recommended next development steps
 

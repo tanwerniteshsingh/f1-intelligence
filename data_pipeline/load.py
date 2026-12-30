@@ -1,7 +1,7 @@
 
 from sqlalchemy import MetaData, Table, select, update, bindparam
 from sqlalchemy.dialects.postgresql import insert
-from database.connection import engine
+from database.connection import get_engine
 import pandas as pd
 
 
@@ -16,14 +16,14 @@ def load_races(df):
         "circuit_id"]
     metadata = MetaData()
     records = df[columns].to_dict(orient="records")
-    races_table = Table("races", metadata, autoload_with=engine)
+    races_table = Table("races", metadata, autoload_with=get_engine())
     stmt = insert(races_table)
     stmt = (stmt.on_conflict_do_update(index_elements=["season", "round_number"],
     set_={"race_name": stmt.excluded.race_name,
           "race_date": stmt.excluded.race_date,
           "circuit_id": stmt.excluded.circuit_id},
           where=(races_table.c.race_name.is_distinct_from(stmt.excluded.race_name) | races_table.c.race_date.is_distinct_from(stmt.excluded.race_date) | races_table.c.circuit_id.is_distinct_from(stmt.excluded.circuit_id))).returning(races_table.c.race_id))
-    with engine.begin() as connection:
+    with get_engine().begin() as connection:
      result = connection.execute(stmt, records)
      processed_rows = len(result.fetchall())
     return processed_rows
@@ -37,7 +37,7 @@ def load_circuits(df):
 
     records = df.to_dict(orient="records")
     metadata = MetaData()
-    circuits_table = Table( "circuits", metadata, autoload_with=engine)
+    circuits_table = Table( "circuits", metadata, autoload_with=get_engine())
     stmt = insert(circuits_table)
     stmt = (stmt.on_conflict_do_update( index_elements=["circuit_ref"],
     set_={ "circuit_name": stmt.excluded.circuit_name,
@@ -46,7 +46,7 @@ def load_circuits(df):
            "latitude": stmt.excluded.latitude,
            "longitude": stmt.excluded.longitude },
      where=(circuits_table.c.circuit_name.is_distinct_from(stmt.excluded.circuit_name) | circuits_table.c.locality.is_distinct_from(stmt.excluded.locality) | circuits_table.c.country.is_distinct_from(stmt.excluded.country) | circuits_table.c.latitude.is_distinct_from(stmt.excluded.latitude) | circuits_table.c.longitude.is_distinct_from(stmt.excluded.longitude))).returning(circuits_table.c.circuit_id))
-    with engine.begin() as connection:
+    with get_engine().begin() as connection:
         result = connection.execute(stmt, records)
         processed_rows = len(result.fetchall())
 
@@ -55,9 +55,9 @@ def load_circuits(df):
 
 def get_circuits():
     metadata = MetaData()
-    circuits_table = Table("circuits", metadata, autoload_with=engine)
+    circuits_table = Table("circuits", metadata, autoload_with=get_engine())
 
-    with engine.connect() as connection:
+    with get_engine().connect() as connection:
         result = connection.execute(
             select(
                 circuits_table.c.circuit_ref,
@@ -75,7 +75,7 @@ def load_drivers(df):
         return 0
 
     metadata = MetaData()
-    drivers_table = Table("drivers", metadata, autoload_with=engine)
+    drivers_table = Table("drivers", metadata, autoload_with=get_engine())
 
     columns = [
         "driver_id",
@@ -117,7 +117,7 @@ def load_drivers(df):
         .returning(drivers_table.c.driver_id)
     )
 
-    with engine.begin() as connection:
+    with get_engine().begin() as connection:
         result = connection.execute(stmt, records)
         processed_rows = len(result.fetchall())
 
@@ -130,7 +130,7 @@ def load_constructors(df):
         return 0
 
     metadata = MetaData()
-    constructors_table = Table("constructors", metadata, autoload_with=engine)
+    constructors_table = Table("constructors", metadata, autoload_with=get_engine())
 
     columns = [
         "constructor_id",
@@ -160,7 +160,7 @@ def load_constructors(df):
         .returning(constructors_table.c.constructor_id)
     )
 
-    with engine.begin() as connection:
+    with get_engine().begin() as connection:
         result = connection.execute(stmt, records)
         processed_rows = len(result.fetchall())
 
@@ -179,7 +179,7 @@ def load_results(df):
     results_table = Table(
         "results",
         metadata,
-        autoload_with=engine
+        autoload_with=get_engine()
     )
 
     # Validate required foreign-key columns
@@ -201,7 +201,7 @@ def load_results(df):
     records = df[columns].to_dict(orient="records")
 
     # Replace the complete results dataset in one transaction
-    with engine.begin() as connection:
+    with get_engine().begin() as connection:
 
         # Delete previous results
         connection.execute(
@@ -226,7 +226,7 @@ def load_pit_stops(df):
     pit_stops_table = Table(
         "pit_stops",
         metadata,
-        autoload_with=engine
+        autoload_with=get_engine()
     )
 
     # Validate required foreign-key columns
@@ -270,7 +270,7 @@ def load_pit_stops(df):
         .returning(pit_stops_table.c.pit_stop_id)
     )
 
-    with engine.begin() as connection:
+    with get_engine().begin() as connection:
         result = connection.execute(stmt, records)
         processed_rows = len(result.fetchall())
 
@@ -285,7 +285,7 @@ def update_pit_stop_enrichment(df):
     pit_stops_table = Table(
         "pit_stops",
         metadata,
-        autoload_with=engine
+        autoload_with=get_engine()
     )
 
     assert df["race_id"].notna().all()
@@ -333,7 +333,7 @@ def update_pit_stop_enrichment(df):
         )
     )
 
-    with engine.begin() as connection:
+    with get_engine().begin() as connection:
         processed_rows = 0
 
         for record in records:
@@ -345,9 +345,9 @@ def update_pit_stop_enrichment(df):
 
 def get_races():
     metadata = MetaData()
-    races_table = Table("races", metadata, autoload_with=engine)
+    races_table = Table("races", metadata, autoload_with=get_engine())
 
-    with engine.connect() as connection:
+    with get_engine().connect() as connection:
         result = connection.execute(
             select(
                 races_table.c.season,
@@ -371,7 +371,7 @@ def load_sessions(df):
     sessions_table = Table(
         "sessions",
         metadata,
-        autoload_with=engine
+        autoload_with=get_engine()
     )
 
     assert df["race_id"].notna().all()
@@ -437,7 +437,7 @@ def load_sessions(df):
         .returning(sessions_table.c.session_id)
     )
 
-    with engine.begin() as connection:
+    with get_engine().begin() as connection:
         result = connection.execute(stmt, records)
         processed_rows = len(result.fetchall())
 
@@ -449,10 +449,10 @@ def get_sessions():
     sessions_table = Table(
         "sessions",
         metadata,
-        autoload_with=engine
+        autoload_with=get_engine()
     )
 
-    with engine.connect() as connection:
+    with get_engine().connect() as connection:
         result = connection.execute(
             select(
                 sessions_table.c.session_id,
@@ -478,7 +478,7 @@ def load_laps(df):
     laps_table = Table(
         "laps",
         metadata,
-        autoload_with=engine
+        autoload_with=get_engine()
     )
 
     assert df["session_id"].notna().all()
@@ -569,7 +569,7 @@ def load_laps(df):
         .returning(laps_table.c.lap_id)
     )
 
-    with engine.begin() as connection:
+    with get_engine().begin() as connection:
         result = connection.execute(stmt, records)
         processed_rows = len(result.fetchall())
 

@@ -63,7 +63,16 @@ ALLOWED_FUNCTIONS = {
 
 
 
+MAX_SQL_LENGTH = 5000
+
+
 def validate_sql(sql):
+
+    if not isinstance(sql, str) or not sql.strip():
+        return False, "SQL query is empty."
+
+    if len(sql) > MAX_SQL_LENGTH:
+        return False, "SQL query is too long."
 
     try:
         statements = sqlglot.parse(sql, read="postgres")
@@ -184,4 +193,6 @@ def validate_sql(sql):
 
     except sqlglot.errors.ParseError:
         return False, "Invalid SQL syntax."
+    except Exception:
+        return False, "Could not validate SQL query."
 

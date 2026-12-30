@@ -9,7 +9,7 @@ from sqlalchemy import text
 from data_pipeline.cache import load_json, save_json
 from data_pipeline.transform import transform_pit_stop_enrichment
 from data_pipeline.load import update_pit_stop_enrichment
-from database.connection import engine
+from database.connection import get_engine
 
 
 OPENF1_BASE_URL = "https://api.openf1.org/v1"
@@ -247,7 +247,7 @@ def run_pit_stop_enrichment(years):
     print(f"First season: {years[0]}")
     print(f"Latest season: {years[-1]}")
 
-    with engine.connect() as connection:
+    with get_engine().connect() as connection:
 
         races_df = pd.read_sql(
             text("""
@@ -397,7 +397,7 @@ def main():
     years = [int(argument) for argument in sys.argv[1:]]
 
     if not years:
-        with engine.connect() as connection:
+        with get_engine().connect() as connection:
             latest_season = connection.execute(
                 text("SELECT MAX(season) FROM races")
             ).scalar()

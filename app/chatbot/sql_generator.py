@@ -1,4 +1,5 @@
-from app.chatbot.ollama_client import generate_response
+# from app.chatbot.ollama_client import generate_response
+from app.chatbot.opencode_client import generate_response
 
 
 DATABASE_SCHEMA = """
@@ -395,6 +396,34 @@ WHERE d.given_name = 'Lando' AND d.family_name = 'Norris'
 """
 
 
+def extract_sql(text):
+    """Extract a SQL statement from model output (handles markdown fences)."""
+    if not text:
+        return ""
+
+    text = text.strip()
+
+    if "```" in text:
+        blocks = text.split("```")
+        fenced = [
+            block for block in blocks[1::2]
+            if block.strip()
+        ]
+        for block in fenced:
+            candidate = block.strip()
+            if candidate.lower().startswith("sql"):
+                candidate = candidate[3:].strip()
+            if candidate:
+                text = candidate
+                break
+
+    index = text.upper().find("SELECT")
+    if index > 0:
+        text = text[index:]
+
+    return text.strip()
+
+
 def generate_sql(question):
 
     prompt = f"""
@@ -422,7 +451,4 @@ SQL:
 
     sql = generate_response(messages)
 
-    sql = sql.replace("```sql", "")
-    sql = sql.replace("```", "")
-
-    return sql.strip()
+    return extract_sql(sql)

@@ -1,5 +1,6 @@
 # Secrets / local configuration
 .env
+.streamlit/secrets.toml
 
 # Virtual environment
 .venv/

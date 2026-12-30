@@ -22,7 +22,7 @@ from data_pipeline.transform import (
     transform_laps,
     transform_sessions
 )
-from database.connection import engine
+from database.connection import get_engine
 
 
 # -----------------------------
@@ -102,7 +102,7 @@ def run_telemetry_pipeline(years):
     print(f"First season: {years[0]}")
     print(f"Latest season: {years[-1]}")
 
-    with engine.connect() as connection:
+    with get_engine().connect() as connection:
 
         races_df = pd.read_sql(
             text("""
@@ -275,7 +275,7 @@ def main():
     years = [int(argument) for argument in sys.argv[1:]]
 
     if not years:
-        with engine.connect() as connection:
+        with get_engine().connect() as connection:
             latest_season = connection.execute(
                 text("SELECT MAX(season) FROM races")
             ).scalar()

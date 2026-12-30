@@ -1,3 +1,4 @@
+import logging
 import sys
 from pathlib import Path
 
@@ -8,12 +9,21 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from app.config import get_setting
 from app.data_access import get_overview_stats
+from database.connection import check_connection
 from app.pages.dashboard import show_dashboard
 from app.pages.driver_intelligence import show_driver_intelligence
 from app.pages.constructor_intelligence import show_constructor_intelligence
 from app.pages.race_archive import show_race_archive
 from app.pages.ai_race_engineer import show_ai_race_engineer
+
+logger = logging.getLogger(__name__)
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def database_status():
+    return check_connection()
 
 
 # -----------------------------
@@ -239,7 +249,11 @@ with st.sidebar:
     st.divider()
     st.caption("SYSTEM STATUS")
     st.markdown("🟢 APPLICATION ONLINE")
-    st.markdown("🟢 DATABASE CONNECTED")
+    db_connected, _ = database_status()
+    if db_connected:
+        st.markdown("🟢 DATABASE CONNECTED")
+    else:
+        st.markdown("🔴 DATABASE OFFLINE")
 
 
 # -----------------------------
@@ -281,61 +295,66 @@ with col2:
     )
 
 
-# -----------------------------
-# KPI CARDS
-# -----------------------------
-
-if page == "Overview":
-
-    st.markdown(
-        "<div class='section-label'>DATA COVERAGE</div>",
-        unsafe_allow_html=True
-    )
-
-    stats = get_overview_stats(
-        None if selected_season == "All Seasons"
-        else selected_season
-    )
-
-    metrics = [
-        ("TOTAL SEASONS", stats["total_seasons"]),
-        ("TOTAL RACES", f'{stats["total_races"]:,}'),
-        ("TOTAL DRIVERS", f'{stats["total_drivers"]:,}'),
-        ("TOTAL CONSTRUCTORS", stats["total_constructors"])
-    ]
-
-    cols = st.columns(4)
-
-    for col, (label, value) in zip(cols, metrics):
-        with col:
-            st.markdown(f"""
-            <div class="metric-card">
-                <div class="metric-label">{label}</div>
-                <div class="metric-value">{value}</div>
-            </div>
-            """, unsafe_allow_html=True)
+def show_data_error():
+    if not get_setting("DATABASE_URL"):
+        st.error(
+            "Database is not configured. Set the DATABASE_URL environment "
+            "variable (or add it to .env) and reload the app."
+        )
+    else:
+        logger.exception("Application page failed to load data")
+        st.error(
+            "Could not load data from the database. Check that the database "
+            "is running, reachable and initialised with the schema and views."
+        )
 
 
 # -----------------------------
 # PAGE CONTENT
 # -----------------------------
 
-if page == "Overview":
+try:
+    if page == "Overview":
+        st.markdown(
+            "<div class='section-label'>DATA COVERAGE</div>",
+            unsafe_allow_html=True
+        )
 
-    show_dashboard(selected_season)
+        stats = get_overview_stats(
+            None if selected_season == "All Seasons"
+            else selected_season
+        )
 
-elif page == "Driver Intelligence":
+        metrics = [
+            ("TOTAL SEASONS", stats["total_seasons"]),
+            ("TOTAL RACES", f'{stats["total_races"]:,}'),
+            ("TOTAL DRIVERS", f'{stats["total_drivers"]:,}'),
+            ("TOTAL CONSTRUCTORS", stats["total_constructors"])
+        ]
 
-    show_driver_intelligence(selected_season)
+        cols = st.columns(4)
 
-elif page == "Constructor Intelligence":
+        for col, (label, value) in zip(cols, metrics):
+            with col:
+                st.markdown(f"""
+                <div class="metric-card">
+                    <div class="metric-label">{label}</div>
+                    <div class="metric-value">{value}</div>
+                </div>
+                """, unsafe_allow_html=True)
 
-    show_constructor_intelligence(selected_season)
+        show_dashboard(selected_season)
 
-elif page == "Race Archive":
+    elif page == "Driver Intelligence":
+        show_driver_intelligence(selected_season)
 
-    show_race_archive(selected_season)
+    elif page == "Constructor Intelligence":
+        show_constructor_intelligence(selected_season)
 
-elif page == "AI Race Engineer":
+    elif page == "Race Archive":
+        show_race_archive(selected_season)
 
-    show_ai_race_engineer()
+    elif page == "AI Race Engineer":
+        show_ai_race_engineer()
+except Exception:
+    show_data_error()

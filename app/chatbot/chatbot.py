@@ -1,12 +1,15 @@
 import json
 
-from app.chatbot.ollama_client import generate_response
+# from app.chatbot.ollama_client import generate_response
+from app.chatbot.opencode_client import generate_response
 from app.chatbot.sql_generator import generate_sql
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
-from database.connection import engine
+from database.connection import get_engine
 from app.chatbot.sql_validator import validate_sql
+
+MAX_RESULT_ROWS = 200
 
 
 def execute_sql(sql):
@@ -22,7 +25,7 @@ def execute_sql(sql):
 
     try:
         # 2. Open a database connection
-        with engine.connect() as connection:
+        with get_engine().connect() as connection:
 
             # 3. Start a read-only transaction
             with connection.begin():
@@ -35,10 +38,19 @@ def execute_sql(sql):
                     "SET LOCAL statement_timeout = '10s'"
                 )
 
-                # 5. Execute the query
+                # 5. Execute the query with a hard row cap
                 result = connection.execute(text(sql))
 
-                rows = result.mappings().all()
+                rows = result.mappings().fetchmany(MAX_RESULT_ROWS + 1)
+
+                if len(rows) > MAX_RESULT_ROWS:
+                    return {
+                        "success": False,
+                        "error": (
+                            "The query returned too many rows. "
+                            "Please ask a more specific question."
+                        )
+                    }
 
                 return {
                     "success": True,
