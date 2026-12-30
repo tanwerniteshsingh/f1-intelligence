@@ -1,0 +1,23 @@
+# Secrets / local configuration
+.env
+
+# Virtual environment
+.venv/
+venv/
+env/
+
+# Python caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local data, caches and generated artefacts
+data/
+*.log
+
+# OS / editor files
+.DS_Store
+Thumbs.db
